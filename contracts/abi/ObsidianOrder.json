@@ -1124,6 +1124,11 @@
           "internalType": "struct MerkleProofData",
           "name": "merkleProof",
           "type": "tuple"
+        },
+        {
+          "internalType": "uint32",
+          "name": "renewalTxIndex",
+          "type": "uint32"
         }
       ],
       "name": "submitRenewalOrderProof",

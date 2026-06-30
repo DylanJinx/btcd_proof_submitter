@@ -892,6 +892,15 @@ button:disabled {
   color: var(--muted);
 }
 
+.result-box.result-failed {
+  border-color: rgba(255, 107, 107, 0.32);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.result-box.result-failed .result-item:last-child .mono {
+  color: #ffcaca;
+}
+
 [hidden] {
   display: none !important;
 }

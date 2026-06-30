@@ -132,6 +132,7 @@ npm run preview
 6. 输入：
    - `Order ID / 订单合约地址`
    - `BTC 交易哈希`（质押证明、解锁证明、延期补仓证明时需要）
+   - `Output Index`（质押证明、延期补仓证明时指定 BTC output 索引，从 0 开始）
    - `借款人 BTC 地址`（确认余额还款时需要）
    - `帮还开关`（开启超时帮还时选择开启/关闭，默认开启以允许他人帮还）
 7. 点击提交按钮（证明类为“生成 proof 并提交”，其他操作为对应按钮文案）
@@ -140,11 +141,12 @@ npm run preview
 ## 备注
 
 - BTC 交易默认要求至少 `3` 个确认
-- 质押证明提交时，`toLenderTxIndex` 固定传 `0`
+- 质押证明提交时，`toLenderTxIndex` 由用户填写，指定 BTC 交易中 lender 对应的 output 索引
 - 解锁证明调用 `Issuer` 合约
 - 延期证明调用订单合约
 - 延期证明不显示 `BTC 交易哈希` 输入框，会直接提交空 proof
-- 延期补仓证明调用订单合约，并使用 BTC 哈希生成 proof
+- 延期补仓证明调用订单合约 `submitRenewalOrderProof`，`renewalTxIndex` 由用户填写
+- 延期证明调用订单合约 `submitRenewalOrderProof`，空 proof 且 `renewalTxIndex` 传 `0`
 - 确认余额还款调用订单合约 `confirmRepaymentFromBalance(borrowerBtcAddress)`，无需 BTC proof
 - 开启超时帮还调用订单合约 `setTimeoutRepayEnabled(true/false)`，用于设置是否允许他人帮还
 - 同意增贷调用订单合约 `executeIncreaseRequest()`，执行增贷请求

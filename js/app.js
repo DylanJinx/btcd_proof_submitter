@@ -111,6 +111,8 @@ function renderStaticTexts() {
   elements.borrowerBtcAddress.placeholder = t("form.borrowerBtcPlaceholder");
   setFieldLabelText(elements.btcTxidLabel, t("form.btcTxidLabel"));
   elements.btcTxid.placeholder = t("form.btcTxidPlaceholder");
+  setFieldLabelText(elements.pledgeOutputIndexLabel, t("form.pledgeOutputIndexLabel"));
+  elements.pledgeOutputIndex.placeholder = t("form.pledgeOutputIndexPlaceholder");
   updateSubmitButtonText();
   elements.networkCardTitle.textContent = t("cards.network");
   elements.issuerTitle.textContent = t("cards.issuer");
@@ -134,7 +136,24 @@ function setWalletStatus(message, kind = "") {
 }
 
 function setResult(html) {
+  elements.resultBox.className = "result-box";
   elements.resultBox.innerHTML = html;
+}
+
+function setResultFailed(message) {
+  elements.resultBox.className = "result-box result-failed";
+  elements.resultBox.innerHTML = `
+    <div class="result-list">
+      <div class="result-item">
+        <div class="key">${t("result.status")}</div>
+        <div>${t("result.failed")}</div>
+      </div>
+      <div class="result-item">
+        <div class="key">${t("result.error")}</div>
+        <div class="mono">${escapeHtml(message)}</div>
+      </div>
+    </div>
+  `;
 }
 
 function getSubmitButtonIdleText() {
@@ -379,7 +398,11 @@ function updateProofTypeHint() {
   const proofType = getSelectedProofType();
   elements.borrowerBtcRow.hidden = proofType !== "repayment";
   elements.timeoutRepayRow.hidden = proofType !== "timeout-repay";
-  if (proofType === "pledge" || proofType === "unlock") {
+  elements.pledgeOutputIndexRow.hidden = proofType !== "pledge" && proofType !== "renewal-topup";
+  if (proofType === "pledge") {
+    elements.btcTxidRow.hidden = false;
+    setFooterNote(t("form.footerPledge"));
+  } else if (proofType === "unlock") {
     elements.btcTxidRow.hidden = false;
     setFooterNote(t("form.footerMinConfirmations"));
   } else if (proofType === "renewal") {
@@ -681,6 +704,18 @@ function normalizeTxid(txid) {
 }
 
 
+function parsePledgeOutputIndex() {
+  const raw = elements.pledgeOutputIndex.value.trim();
+  if (raw === "") {
+    throw new Error(t("errors.invalidPledgeOutputIndex"));
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(t("errors.invalidPledgeOutputIndex"));
+  }
+  return parsed;
+}
+
 function validateInputs() {
   const orderAddress = elements.orderAddress.value.trim();
   const proofType = getSelectedProofType();
@@ -734,11 +769,16 @@ function validateInputs() {
     throw new Error(t("errors.invalidBtcTxid"));
   }
 
+  const toLenderTxIndex = proofType === "pledge" ? parsePledgeOutputIndex() : null;
+  const renewalTxIndex = proofType === "renewal-topup" ? parsePledgeOutputIndex() : null;
+
   return {
     orderAddress,
     btcTxid,
     borrowerBtcAddress: null,
     timeoutRepayEnabled: null,
+    toLenderTxIndex,
+    renewalTxIndex,
   };
 }
 
@@ -887,10 +927,11 @@ async function buildProof(txid) {
 async function submitProof(event) {
   event.preventDefault();
   setBusy(true);
+  setResult(t("status.noResult"));
 
   try {
     const proofType = getSelectedProofType();
-    const { orderAddress, btcTxid, borrowerBtcAddress, timeoutRepayEnabled } = validateInputs();
+    const { orderAddress, btcTxid, borrowerBtcAddress, timeoutRepayEnabled, toLenderTxIndex, renewalTxIndex } = validateInputs();
     const network = getSelectedNetwork();
 
     if (!state.signer) {
@@ -919,15 +960,6 @@ async function submitProof(event) {
       setStatus(t("status.submittingRepayment"), "warning");
       const orderContract = new ethers.Contract(orderAddress, ORDER_ABI, state.signer);
       const txResponse = await orderContract.confirmRepaymentFromBalance(borrowerBtcAddress);
-
-      setResult(`
-        <div class="result-list">
-          <div class="result-item">
-            <div class="key">${t("result.borrowerBtc")}</div>
-            <div class="mono">${escapeHtml(borrowerBtcAddress)}</div>
-          </div>
-        </div>
-      `);
 
       setStatus(
         t("status.txSubmitted", { hash: escapeHtml(txResponse.hash) }),
@@ -1156,7 +1188,7 @@ async function submitProof(event) {
         proof.txRawData,
         proof.blockHeight,
         proof.merkleProof,
-        0
+        toLenderTxIndex
       );
     } else if (proofType === "unlock") {
       setStatus(t("status.submittingUnlock"), "warning");
@@ -1176,7 +1208,8 @@ async function submitProof(event) {
       txResponse = await orderContract.submitRenewalOrderProof(
         proof.txRawData,
         proof.blockHeight,
-        proof.merkleProof
+        proof.merkleProof,
+        proofType === "renewal-topup" ? renewalTxIndex : 0
       );
     }
 
@@ -1217,12 +1250,25 @@ async function submitProof(event) {
           <div class="key">${t("result.btcHeight")}</div>
           <div>${escapeHtml(proof.blockHeight)}</div>
         </div>
+        ${proofType === "pledge" ? `
+        <div class="result-item">
+          <div class="key">${t("result.toLenderTxIndex")}</div>
+          <div>${escapeHtml(toLenderTxIndex)}</div>
+        </div>
+        ` : ""}
+        ${proofType === "renewal-topup" ? `
+        <div class="result-item">
+          <div class="key">${t("result.renewalTxIndex")}</div>
+          <div>${escapeHtml(renewalTxIndex)}</div>
+        </div>
+        ` : ""}
       </div>
     `);
   } catch (error) {
     console.error(error);
     const message = extractErrorMessage(error);
     setStatus(t("status.submitFailed", { message: escapeHtml(message) }), "error");
+    setResultFailed(message);
   } finally {
     setBusy(false);
   }

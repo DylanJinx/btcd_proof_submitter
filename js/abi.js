@@ -1,6 +1,6 @@
 export const ORDER_ABI = [
   "function submitToLenderTransferProof(bytes rawData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof, uint32 toLenderTxIndex) external",
-  "function submitRenewalOrderProof(bytes rawData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof) external",
+  "function submitRenewalOrderProof(bytes rawData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof, uint32 renewalTxIndex) external",
   "function confirmRepaymentFromBalance(string borrowerBtcAddress) external",
   "function setTimeoutRepayEnabled(bool enabled) external",
   "function executeIncreaseRequest() external",
