@@ -171,10 +171,12 @@
                     <select id="proof-type" name="proof-type">
                       <option id="proof-type-pledge" value="pledge">提交质押证明</option>
                       <option id="proof-type-unlock" value="unlock">提交解锁证明</option>
+                      <option id="proof-type-request-renewal" value="request-renewal">Submitter请求延期</option>
                       <option id="proof-type-renewal" value="renewal">提交延期证明</option>
                       <option id="proof-type-renewal-topup" value="renewal-topup">提交延期补仓证明</option>
                       <option id="proof-type-repayment" value="repayment">确认余额还款</option>
                       <option id="proof-type-timeout-repay" value="timeout-repay">开启超时帮还</option>
+                      <option id="proof-type-request-increase" value="request-increase">Submitter请求增贷</option>
                       <option id="proof-type-execute-increase" value="execute-increase">同意增贷</option>
                       <option id="proof-type-cancel-increase" value="cancel-increase">取消增贷</option>
                     </select>
@@ -219,6 +221,21 @@
                     name="borrower-btc-address"
                     type="text"
                     placeholder="bc1..."
+                    autocomplete="off"
+                  />
+                </div>
+
+                <div class="field" id="increase-amount-row" hidden>
+                  <label id="increase-amount-label" for="increase-amount" class="field-label">
+                    <svg class="icon icon-sm icon-muted" aria-hidden="true"><use href="#icon-btc"/></svg>
+                    增贷本金金额
+                  </label>
+                  <input
+                    id="increase-amount"
+                    name="increase-amount"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="例如：3"
                     autocomplete="off"
                   />
                 </div>

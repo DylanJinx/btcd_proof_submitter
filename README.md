@@ -8,10 +8,12 @@
 - 钱包：MetaMask、Coinbase Wallet 以及其他注入式 EVM 钱包
 - 质押证明：`submitToLenderTransferProof`
 - 解锁证明：`submitRegularUnlockTransferProof`
+- Submitter请求延期：`renewalObsidianOrderRequest`
 - 延期证明：`submitRenewalOrderProof`
 - 延期补仓证明：`submitRenewalOrderProof`
 - 余额还款：`confirmRepaymentFromBalance`
 - 开启超时帮还：`setTimeoutRepayEnabled`
+- Submitter请求增贷：`requestObsidianIncrease`
 - 同意增贷：`executeIncreaseRequest`
 - 取消增贷：`cancelObsidianIncrease`
 
@@ -121,10 +123,12 @@ npm run preview
 3. 选择证明类型：
    - 质押证明
    - 解锁证明
+   - Submitter请求延期
    - 延期证明
    - 延期补仓证明
    - 确认余额还款
    - 开启超时帮还
+   - Submitter请求增贷
    - 同意增贷
    - 取消增贷
 4. 点击右上角 `Connect`
@@ -135,6 +139,7 @@ npm run preview
    - `Output Index`（质押证明、延期补仓证明时指定 BTC output 索引，从 0 开始）
    - `借款人 BTC 地址`（确认余额还款时需要）
    - `帮还开关`（开启超时帮还时选择开启/关闭，默认开启以允许他人帮还）
+   - `增贷本金金额`（Submitter请求增贷时需要，填写正常 BTCD 数量，例如 `3`）
 7. 点击提交按钮（证明类为“生成 proof 并提交”，其他操作为对应按钮文案）
 8. 等待交易打包完成
 
@@ -143,12 +148,14 @@ npm run preview
 - BTC 交易默认要求至少 `3` 个确认
 - 质押证明提交时，`toLenderTxIndex` 由用户填写，指定 BTC 交易中 lender 对应的 output 索引
 - 解锁证明调用 `Issuer` 合约
+- Submitter请求延期会先读取订单旧利息并检查 BTCD allowance；如果授权不足，会先调用 BTCD `approve(Issuer, interestValue)`，授权确认后再调用 Issuer 合约 `renewalObsidianOrderRequest(order)`
 - 延期证明调用订单合约
 - 延期证明不显示 `BTC 交易哈希` 输入框，会直接提交空 proof
 - 延期补仓证明调用订单合约 `submitRenewalOrderProof`，`renewalTxIndex` 由用户填写
 - 延期证明调用订单合约 `submitRenewalOrderProof`，空 proof 且 `renewalTxIndex` 传 `0`
-- 确认余额还款调用订单合约 `confirmRepaymentFromBalance(borrowerBtcAddress)`，无需 BTC proof
+- 确认余额还款无需 BTC proof；页面会读取订单 `repaymentBalanceInfo()`，如果订单余额不足，会先用当前 EOA 调用 BTCD `transfer(order, 差额)`，再调用订单合约 `confirmRepaymentFromBalance(borrowerBtcAddress)`
 - 开启超时帮还调用订单合约 `setTimeoutRepayEnabled(true/false)`，用于设置是否允许他人帮还
+- Submitter请求增贷调用 Issuer 合约 `requestObsidianIncrease(order, addPrincipal)`，页面会按订单 token decimals 把输入的 BTCD 数量转成合约整数参数
 - 同意增贷调用订单合约 `executeIncreaseRequest()`，执行增贷请求
 - 取消增贷调用 Issuer 合约 `cancelObsidianIncrease(order)`，取消增贷请求
 - 交易 gas fee 由当前连接的钱包支付

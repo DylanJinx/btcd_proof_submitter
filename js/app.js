@@ -1,5 +1,5 @@
 import { NETWORKS, BTC_APIS, MIN_CONFIRMATIONS } from "./config.js";
-import { ORDER_ABI, ISSUER_ABI, ERROR_INTERFACE } from "./abi.js";
+import { ORDER_ABI, ERC20_ABI, ISSUER_ABI, ERROR_INTERFACE } from "./abi.js";
 import { LANG_STORAGE_KEY, I18N } from "./i18n.js";
 import { state, elements } from "./state.js";
 
@@ -96,10 +96,12 @@ function renderStaticTexts() {
   setFieldLabelText(elements.proofTypeLabel, t("form.proofTypeLabel"));
   elements.proofTypePledge.textContent = t("proofTypes.pledge");
   elements.proofTypeUnlock.textContent = t("proofTypes.unlock");
+  elements.proofTypeRequestRenewal.textContent = t("proofTypes.requestRenewal");
   elements.proofTypeRenewal.textContent = t("proofTypes.renewal");
   elements.proofTypeRenewalTopup.textContent = t("proofTypes.renewalTopup");
   elements.proofTypeRepayment.textContent = t("proofTypes.repayment");
   elements.proofTypeTimeoutRepay.textContent = t("proofTypes.timeoutRepay");
+  elements.proofTypeRequestIncrease.textContent = t("proofTypes.requestIncrease");
   elements.proofTypeExecuteIncrease.textContent = t("proofTypes.executeIncrease");
   elements.proofTypeCancelIncrease.textContent = t("proofTypes.cancelIncrease");
   elements.paramsTitle.textContent = t("form.paramsTitle");
@@ -109,6 +111,8 @@ function renderStaticTexts() {
   elements.timeoutRepayEnabledOff.textContent = t("form.timeoutRepayEnabledOff");
   setFieldLabelText(elements.borrowerBtcLabel, t("form.borrowerBtcLabel"));
   elements.borrowerBtcAddress.placeholder = t("form.borrowerBtcPlaceholder");
+  setFieldLabelText(elements.increaseAmountLabel, t("form.increaseAmountLabel"));
+  elements.increaseAmount.placeholder = t("form.increaseAmountPlaceholder");
   setFieldLabelText(elements.btcTxidLabel, t("form.btcTxidLabel"));
   elements.btcTxid.placeholder = t("form.btcTxidPlaceholder");
   setFieldLabelText(elements.pledgeOutputIndexLabel, t("form.pledgeOutputIndexLabel"));
@@ -160,6 +164,8 @@ function getSubmitButtonIdleText() {
   const proofType = getSelectedProofType();
   if (proofType === "repayment") return t("form.submitRepayment");
   if (proofType === "timeout-repay") return t("form.submitTimeoutRepay");
+  if (proofType === "request-renewal") return t("form.submitRequestRenewal");
+  if (proofType === "request-increase") return t("form.submitRequestIncrease");
   if (proofType === "execute-increase") return t("form.submitExecuteIncrease");
   if (proofType === "cancel-increase") return t("form.submitCancelIncrease");
   return t("form.submit");
@@ -175,9 +181,11 @@ function updateSubmitButtonText() {
 function getResultProofTypeLabel(proofType) {
   if (proofType === "pledge") return t("resultProofTypes.pledge");
   if (proofType === "unlock") return t("resultProofTypes.unlock");
+  if (proofType === "request-renewal") return t("resultProofTypes.requestRenewal");
   if (proofType === "renewal") return t("resultProofTypes.renewal");
   if (proofType === "repayment") return t("resultProofTypes.repayment");
   if (proofType === "timeout-repay") return t("resultProofTypes.timeoutRepay");
+  if (proofType === "request-increase") return t("resultProofTypes.requestIncrease");
   if (proofType === "execute-increase") return t("resultProofTypes.executeIncrease");
   if (proofType === "cancel-increase") return t("resultProofTypes.cancelIncrease");
   if (proofType === "renewal-topup") return t("resultProofTypes.renewalTopup");
@@ -186,6 +194,26 @@ function getResultProofTypeLabel(proofType) {
 
 function getTimeoutRepayEnabledLabel(enabled) {
   return enabled ? t("result.enabledOn") : t("result.enabledOff");
+}
+
+function validateDecimalAmount(value) {
+  return /^\d+(\.\d+)?$/.test(value) && !/^0+(\.0+)?$/.test(value);
+}
+
+async function getTokenDisplay(tokenContract) {
+  const [decimalsResult, symbolResult] = await Promise.allSettled([
+    tokenContract.decimals(),
+    tokenContract.symbol(),
+  ]);
+
+  return {
+    decimals: decimalsResult.status === "fulfilled" ? Number(decimalsResult.value) : 18,
+    symbol: symbolResult.status === "fulfilled" ? symbolResult.value : "BTCD",
+  };
+}
+
+function formatTokenAmount(amount, tokenDisplay) {
+  return `${ethers.formatUnits(amount, tokenDisplay.decimals)} ${tokenDisplay.symbol}`;
 }
 
 function setBusy(isBusy) {
@@ -398,6 +426,7 @@ function updateProofTypeHint() {
   const proofType = getSelectedProofType();
   elements.borrowerBtcRow.hidden = proofType !== "repayment";
   elements.timeoutRepayRow.hidden = proofType !== "timeout-repay";
+  elements.increaseAmountRow.hidden = proofType !== "request-increase";
   elements.pledgeOutputIndexRow.hidden = proofType !== "pledge" && proofType !== "renewal-topup";
   if (proofType === "pledge") {
     elements.btcTxidRow.hidden = false;
@@ -405,6 +434,9 @@ function updateProofTypeHint() {
   } else if (proofType === "unlock") {
     elements.btcTxidRow.hidden = false;
     setFooterNote(t("form.footerMinConfirmations"));
+  } else if (proofType === "request-renewal") {
+    elements.btcTxidRow.hidden = true;
+    setFooterNote(t("form.footerRequestRenewal"));
   } else if (proofType === "renewal") {
     elements.btcTxidRow.hidden = true;
     setFooterNote(t("form.footerRenewal"));
@@ -414,6 +446,9 @@ function updateProofTypeHint() {
   } else if (proofType === "timeout-repay") {
     elements.btcTxidRow.hidden = true;
     setFooterNote(t("form.footerTimeoutRepay"));
+  } else if (proofType === "request-increase") {
+    elements.btcTxidRow.hidden = true;
+    setFooterNote(t("form.footerRequestIncrease"));
   } else if (proofType === "execute-increase") {
     elements.btcTxidRow.hidden = true;
     setFooterNote(t("form.footerExecuteIncrease"));
@@ -724,7 +759,7 @@ function validateInputs() {
     throw new Error(t("errors.invalidOrderAddress"));
   }
 
-  if (proofType === "renewal") {
+  if (proofType === "request-renewal" || proofType === "renewal") {
     return {
       orderAddress,
       btcTxid: null,
@@ -752,6 +787,20 @@ function validateInputs() {
       btcTxid: null,
       borrowerBtcAddress: null,
       timeoutRepayEnabled: elements.timeoutRepayEnabled.value === "true",
+    };
+  }
+
+  if (proofType === "request-increase") {
+    const increaseAmount = elements.increaseAmount.value.trim();
+    if (!validateDecimalAmount(increaseAmount)) {
+      throw new Error(t("errors.invalidIncreaseAmount"));
+    }
+    return {
+      orderAddress,
+      btcTxid: null,
+      borrowerBtcAddress: null,
+      timeoutRepayEnabled: null,
+      increaseAmount,
     };
   }
 
@@ -931,7 +980,15 @@ async function submitProof(event) {
 
   try {
     const proofType = getSelectedProofType();
-    const { orderAddress, btcTxid, borrowerBtcAddress, timeoutRepayEnabled, toLenderTxIndex, renewalTxIndex } = validateInputs();
+    const {
+      orderAddress,
+      btcTxid,
+      borrowerBtcAddress,
+      timeoutRepayEnabled,
+      increaseAmount,
+      toLenderTxIndex,
+      renewalTxIndex,
+    } = validateInputs();
     const network = getSelectedNetwork();
 
     if (!state.signer) {
@@ -956,9 +1013,125 @@ async function submitProof(event) {
     );
     setWalletButton();
 
-    if (proofType === "repayment") {
-      setStatus(t("status.submittingRepayment"), "warning");
+    if (proofType === "request-renewal") {
+      setStatus(t("status.checkingRenewalAllowance"), "warning");
       const orderContract = new ethers.Contract(orderAddress, ORDER_ABI, state.signer);
+      const issuerContract = new ethers.Contract(network.issuer, ISSUER_ABI, state.signer);
+      const tokenAddress = await orderContract.token();
+      const oldInterest = await orderContract.interestValue();
+      let approvalTxHash = null;
+
+      if (oldInterest > 0n) {
+        const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, state.signer);
+        const allowance = await tokenContract.allowance(state.account, network.issuer);
+
+        if (allowance < oldInterest) {
+          setStatus(t("status.approvingRenewalInterest"), "warning");
+          const approveTx = await tokenContract.approve(network.issuer, oldInterest);
+
+          setStatus(
+            t("status.approvalTxSubmitted", { hash: escapeHtml(approveTx.hash) }),
+            "warning"
+          );
+
+          const approveReceipt = await approveTx.wait();
+          if (!approveReceipt || Number(approveReceipt.status) !== 1) {
+            throw new Error(t("errors.txFailed"));
+          }
+
+          approvalTxHash = approveTx.hash;
+          setStatus(t("status.approvalSuccess"), "warning");
+        }
+      }
+
+      setStatus(t("status.submittingRequestRenewal"), "warning");
+      const txResponse = await issuerContract.renewalObsidianOrderRequest(orderAddress);
+
+      setStatus(
+        t("status.txSubmitted", { hash: escapeHtml(txResponse.hash) }),
+        "warning"
+      );
+
+      const receipt = await txResponse.wait();
+      if (!receipt || Number(receipt.status) !== 1) {
+        throw new Error(t("errors.txFailed"));
+      }
+
+      setStatus(
+        t("status.txSuccess", { hash: escapeHtml(txResponse.hash) }),
+        "success"
+      );
+
+      setResult(`
+        <div class="result-list">
+          <div class="result-item">
+            <div class="key">${t("result.status")}</div>
+            <div>${t("result.submitted")}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.type")}</div>
+            <div>${getResultProofTypeLabel(proofType)}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.evmTx")}</div>
+            <div class="mono">${escapeHtml(txResponse.hash)}</div>
+          </div>
+          ${approvalTxHash ? `
+          <div class="result-item">
+            <div class="key">${t("result.approvalTx")}</div>
+            <div class="mono">${escapeHtml(approvalTxHash)}</div>
+          </div>
+          ` : ""}
+          <div class="result-item">
+            <div class="key">${t("result.order")}</div>
+            <div class="mono">${escapeHtml(shortAddress(orderAddress))}</div>
+          </div>
+        </div>
+      `);
+      return;
+    }
+
+    if (proofType === "repayment") {
+      setStatus(t("status.checkingRepaymentBalance"), "warning");
+      const orderContract = new ethers.Contract(orderAddress, ORDER_ABI, state.signer);
+      const tokenAddress = await orderContract.token();
+      const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, state.signer);
+      const tokenDisplay = await getTokenDisplay(tokenContract);
+      const [requiredAmount, currentBalance] = await orderContract.repaymentBalanceInfo();
+      const transferAmount = currentBalance >= requiredAmount ? 0n : requiredAmount - currentBalance;
+      let transferTxHash = null;
+
+      if (transferAmount > 0n) {
+        const accountBalance = await tokenContract.balanceOf(state.account);
+        if (accountBalance < transferAmount) {
+          throw new Error(t("errors.insufficientRepaymentTokenBalance", {
+            required: formatTokenAmount(transferAmount, tokenDisplay),
+            balance: formatTokenAmount(accountBalance, tokenDisplay),
+          }));
+        }
+
+        setStatus(
+          t("status.transferringRepayment", {
+            amount: escapeHtml(formatTokenAmount(transferAmount, tokenDisplay)),
+          }),
+          "warning"
+        );
+        const transferTx = await tokenContract.transfer(orderAddress, transferAmount);
+
+        setStatus(
+          t("status.repaymentTransferTxSubmitted", { hash: escapeHtml(transferTx.hash) }),
+          "warning"
+        );
+
+        const transferReceipt = await transferTx.wait();
+        if (!transferReceipt || Number(transferReceipt.status) !== 1) {
+          throw new Error(t("errors.txFailed"));
+        }
+
+        transferTxHash = transferTx.hash;
+      }
+
+      setStatus(t("status.submittingRepayment"), "warning");
       const txResponse = await orderContract.confirmRepaymentFromBalance(borrowerBtcAddress);
 
       setStatus(
@@ -990,6 +1163,24 @@ async function submitProof(event) {
             <div class="key">${t("result.borrowerBtc")}</div>
             <div class="mono">${escapeHtml(borrowerBtcAddress)}</div>
           </div>
+          <div class="result-item">
+            <div class="key">${t("result.repaymentRequired")}</div>
+            <div>${escapeHtml(formatTokenAmount(requiredAmount, tokenDisplay))}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.repaymentCurrentBalance")}</div>
+            <div>${escapeHtml(formatTokenAmount(currentBalance, tokenDisplay))}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.repaymentTransferAmount")}</div>
+            <div>${escapeHtml(formatTokenAmount(transferAmount, tokenDisplay))}</div>
+          </div>
+          ${transferTxHash ? `
+          <div class="result-item">
+            <div class="key">${t("result.transferTx")}</div>
+            <div class="mono">${escapeHtml(transferTxHash)}</div>
+          </div>
+          ` : ""}
           <div class="result-item">
             <div class="key">${t("result.evmTx")}</div>
             <div class="mono">${escapeHtml(txResponse.hash)}</div>
@@ -1036,6 +1227,73 @@ async function submitProof(event) {
           <div class="result-item">
             <div class="key">${t("result.timeoutRepayEnabled")}</div>
             <div>${getTimeoutRepayEnabledLabel(timeoutRepayEnabled)}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.evmTx")}</div>
+            <div class="mono">${escapeHtml(txResponse.hash)}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.order")}</div>
+            <div class="mono">${escapeHtml(shortAddress(orderAddress))}</div>
+          </div>
+        </div>
+      `);
+      return;
+    }
+
+    if (proofType === "request-increase") {
+      setStatus(t("status.preparingRequestIncrease"), "warning");
+      const orderContract = new ethers.Contract(orderAddress, ORDER_ABI, state.signer);
+      const tokenAddress = await orderContract.token();
+      const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, state.signer);
+      const tokenDisplay = await getTokenDisplay(tokenContract);
+      let addPrincipal;
+      try {
+        addPrincipal = ethers.parseUnits(increaseAmount, tokenDisplay.decimals);
+      } catch {
+        throw new Error(t("errors.invalidIncreaseAmount"));
+      }
+      if (addPrincipal <= 0n) {
+        throw new Error(t("errors.invalidIncreaseAmount"));
+      }
+
+      setStatus(
+        t("status.submittingRequestIncrease", {
+          amount: escapeHtml(formatTokenAmount(addPrincipal, tokenDisplay)),
+        }),
+        "warning"
+      );
+      const issuerContract = new ethers.Contract(network.issuer, ISSUER_ABI, state.signer);
+      const txResponse = await issuerContract.requestObsidianIncrease(orderAddress, addPrincipal);
+
+      setStatus(
+        t("status.txSubmitted", { hash: escapeHtml(txResponse.hash) }),
+        "warning"
+      );
+
+      const receipt = await txResponse.wait();
+      if (!receipt || Number(receipt.status) !== 1) {
+        throw new Error(t("errors.txFailed"));
+      }
+
+      setStatus(
+        t("status.txSuccess", { hash: escapeHtml(txResponse.hash) }),
+        "success"
+      );
+
+      setResult(`
+        <div class="result-list">
+          <div class="result-item">
+            <div class="key">${t("result.status")}</div>
+            <div>${t("result.submitted")}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.type")}</div>
+            <div>${getResultProofTypeLabel(proofType)}</div>
+          </div>
+          <div class="result-item">
+            <div class="key">${t("result.increaseAmount")}</div>
+            <div>${escapeHtml(formatTokenAmount(addPrincipal, tokenDisplay))}</div>
           </div>
           <div class="result-item">
             <div class="key">${t("result.evmTx")}</div>

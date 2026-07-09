@@ -428,6 +428,37 @@
       "type": "function"
     },
     {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "order",
+          "type": "address"
+        }
+      ],
+      "name": "renewalObsidianOrderRequest",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "order",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "addPrincipal",
+          "type": "uint256"
+        }
+      ],
+      "name": "requestObsidianIncrease",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
       "inputs": [],
       "name": "renounceOwnership",
       "outputs": [],

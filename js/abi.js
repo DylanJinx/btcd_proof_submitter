@@ -1,13 +1,27 @@
 export const ORDER_ABI = [
   "function submitToLenderTransferProof(bytes rawData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof, uint32 toLenderTxIndex) external",
   "function submitRenewalOrderProof(bytes rawData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof, uint32 renewalTxIndex) external",
+  "function token() view returns (address)",
+  "function interestValue() view returns (uint256)",
+  "function repaymentBalanceInfo() view returns (uint256 requiredAmount, uint256 currentBalance, uint256 excessAmount, bool canConfirm)",
   "function confirmRepaymentFromBalance(string borrowerBtcAddress) external",
   "function setTimeoutRepayEnabled(bool enabled) external",
   "function executeIncreaseRequest() external",
 ];
 
+export const ERC20_ABI = [
+  "function balanceOf(address account) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+  "function symbol() view returns (string)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) external returns (bool)",
+  "function transfer(address to, uint256 amount) external returns (bool)",
+];
+
 export const ISSUER_ABI = [
   "function submitRegularUnlockTransferProof(address order, bytes txData, uint32 blockHeight, (bytes32[] proof, bytes32 root, bytes32 leaf, bool[] flags) merkleProof) external",
+  "function renewalObsidianOrderRequest(address order) external",
+  "function requestObsidianIncrease(address order, uint256 addPrincipal) external",
   "function cancelObsidianIncrease(address order) external",
 ];
 
